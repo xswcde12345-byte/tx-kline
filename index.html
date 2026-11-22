@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台指期近月連續（全日盤）K 線圖</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #161d26;
+      --border: #253040;
+      --text: #e6edf3;
+      --muted: #8b9bb0;
+      --accent: #3b82f6;
+      --up: #ef5350;
+      --down: #26a69a;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      min-height: 540px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .title-group {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+    .badge {
+      font-size: 12px;
+      color: var(--muted);
+      background: #1e2733;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 2px 8px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .tf-group {
+      display: inline-flex;
+      background: #0d1218;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .tf-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 4px;
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s;
+    }
+    .tf-btn:hover {
+      color: var(--text);
+      background: #1e2733;
+    }
+    .tf-btn.active {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-export {
+      background: #1f2937;
+      color: var(--text);
+      border: 1px solid #374151;
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .btn-export:hover {
+      background: #2b384b;
+      border-color: #4b5e78;
+    }
+    .btn-export:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .chart-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 360px;
+      width: 100%;
+    }
+    #chart {
+      width: 100%;
+      height: 100%;
+    }
+    .ohlcv-hud {
+      position: absolute;
+      top: 10px;
+      left: 14px;
+      z-index: 10;
+      pointer-events: none;
+      background: rgba(15, 20, 25, 0.78);
+      border: 1px solid rgba(37, 48, 64, 0.85);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+    .hud-item span.k {
+      color: var(--muted);
+      margin-right: 3px;
+    }
+    .hud-up { color: var(--up); }
+    .hud-down { color: var(--down); }
+    .statusbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 16px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .empty-msg {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 14px;
+      z-index: 5;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="toolbar">
+      <div class="title-group">
+        <div class="title">台指期近月連續（全日盤）</div>
+        <div class="badge" id="badge-range">載入資料中…</div>
+      </div>
+      <div class="controls">
+        <div class="tf-group" id="tf-group">
+          <button class="tf-btn" data-tf="3m">3分</button>
+          <button class="tf-btn" data-tf="5m">5分</button>
+          <button class="tf-btn" data-tf="15m">15分</button>
+          <button class="tf-btn" data-tf="1h">1小時</button>
+          <button class="tf-btn" data-tf="4h">4小時</button>
+          <button class="tf-btn active" data-tf="D">日線</button>
+          <button class="tf-btn" data-tf="W">週線</button>
+          <button class="tf-btn" data-tf="M">月線</button>
+        </div>
+        <button class="btn-export" id="btn-export" type="button">匯出 CSV</button>
+      </div>
+    </header>
+
+    <main class="chart-wrap">
+      <div class="ohlcv-hud" id="hud"></div>
+      <div class="empty-msg" id="empty-msg">尚無此週期資料</div>
+      <div id="chart"></div>
+    </main>
+
+    <footer class="statusbar">
+      <div id="status-left">資料來源：臺灣期貨交易所（TAIFEX）｜近月結算日換月｜紅漲綠跌</div>
+      <div id="status-right">載入中…</div>
+    </footer>
+  </div>
+
+  <script src="vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="data/daily.js"></script>
+  <script src="data/manifest.js"></script>
+  <script>
+    (function () {
+      const TF_CONFIG = {
+        "3m":  { label: "3分",   intraday: true,  sec: 180 },
+        "5m":  { label: "5分",   intraday: true,  sec: 300 },
+        "15m": { label: "15分",  intraday: true,  sec: 900 },
+        "1h":  { label: "1小時", intraday: true,  sec: 3600 },
+        "4h":  { label: "4小時", intraday: true,  sec: 14400 },
+        "D":   { label: "日線",  intraday: false },
+        "W":   { label: "週線",  intraday: false },
+        "M":   { label: "月線",  intraday: false }
+      };
+
+      const UP_COLOR = "#ef5350";
+      const DOWN_COLOR = "#26a69a";
+      const UP_VOL = "rgba(239, 83, 80, 0.55)";
+      const DOWN_VOL = "rgba(38, 166, 154, 0.55)";
+
+      let currentTf = "D";
+      let currentBars = [];
+      let m1All = null;
+      let m1LoadingPromise = null;
+      let chart = null;
+      let candleSeries = null;
+      let volumeSeries = null;
+
+      function pad2(n) {
+        return n < 10 ? "0" + n : String(n);
+      }
+
+      // Format UTC epoch seconds in Asia/Taipei (UTC+8), independent of host OS timezone
+      function fmtTaipei(tsSec, withTime) {
+        const d = new Date((tsSec + 8 * 3600) * 1000);
+        const y = d.getUTCFullYear();
+        const m = pad2(d.getUTCMonth() + 1);
+        const day = pad2(d.getUTCDate());
+        if (!withTime) return y + "-" + m + "-" + day;
+        const hh = pad2(d.getUTCHours());
+        const mm = pad2(d.getUTCMinutes());
+        return y + "-" + m + "-" + day + " " + hh + ":" + mm;
+      }
+
+      function fmtTimeField(t, tf) {
+        if (typeof t === "number") return fmtTaipei(t, true);
+        if (tf === "M" && typeof t === "string" && t.length >= 7) return t.slice(0, 7);
+        return String(t);
+      }
+
+      function fmtNum(v) {
+        if (v == null || Number.isNaN(v)) return "-";
+        return Number(v).toLocaleString("zh-TW");
+      }
+
+      function loadAllM1() {
+        if (m1All !== null) return Promise.resolve(m1All);
+        if (m1LoadingPromise) return m1LoadingPromise;
+        const manifest = window.TX_M1_MANIFEST || { months: [] };
+        const months = manifest.months || [];
+        m1LoadingPromise = new Promise((resolve) => {
+          if (!months.length) {
+            m1All = [];
+            resolve(m1All);
+            return;
+          }
+          let done = 0;
+          function checkDone() {
+            done += 1;
+            if (done >= months.length) {
+              const merged = [];
+              const store = window.TX_M1 || {};
+              for (let i = 0; i < months.length; i++) {
+                const arr = store[months[i]];
+                if (Array.isArray(arr)) {
+                  for (let j = 0; j < arr.length; j++) merged.push(arr[j]);
+                }
+              }
+              merged.sort((a, b) => a[0] - b[0]);
+              m1All = merged;
+              resolve(m1All);
+            }
+          }
+          for (let i = 0; i < months.length; i++) {
+            const ym = months[i];
+            if (window.TX_M1 && Array.isArray(window.TX_M1[ym])) {
+              checkDone();
+              continue;
+            }
+            const s = document.createElement("script");
+            s.src = "data/m1/" + ym + ".js";
+            s.async = false;
+            s.onload = checkDone;
+            s.onerror = checkDone;
+            document.head.appendChild(s);
+          }
+        });
+        return m1LoadingPromise;
+      }
+
+      // Session-anchored bucketing in Asia/Taipei:
+      // Night session starts 15:00 Taipei; Day session starts 08:45 Taipei.
+      // Thus 3m/5m/15m match standard clock boundaries, 1h day bars are 08:45/09:45/.../12:45,
+      // and 4h aligns cleanly per session.
+      function sessionAnchorSec(tsSec) {
+        const tpMs = (tsSec + 8 * 3600) * 1000;
+        const d = new Date(tpMs);
+        const y = d.getUTCFullYear();
+        const m = d.getUTCMonth();
+        const day = d.getUTCDate();
+        const mins = d.getUTCHours() * 60 + d.getUTCMinutes();
+        const midnightUtcMs = Date.UTC(y, m, day, 0, 0, 0) - 8 * 3600 * 1000;
+        const midnightSec = Math.floor(midnightUtcMs / 1000);
+        if (mins >= 15 * 60) {
+          return midnightSec + 15 * 3600;
+        } else if (mins < 5 * 60) {
+          return midnightSec - 9 * 3600;
+        }
+        return midnightSec + 8 * 3600 + 45 * 60;
+      }
+
+      function aggregateIntraday(m1Bars, tfSec) {
+        const out = [];
+        let cur = null;
+        for (let i = 0; i < m1Bars.length; i++) {
+          const b = m1Bars[i];
+          const ts = b[0];
+          const anchor = sessionAnchorSec(ts);
+          const bucket = anchor + Math.floor((ts - anchor) / tfSec) * tfSec;
+          if (!cur || cur.time !== bucket) {
+            if (cur) out.push(cur);
+            cur = { time: bucket, open: b[1], high: b[2], low: b[3], close: b[4], volume: b[5] };
+          } else {
+            if (b[2] > cur.high) cur.high = b[2];
+            if (b[3] < cur.low) cur.low = b[3];
+            cur.close = b[4];
+            cur.volume += b[5];
+          }
+        }
+        if (cur) out.push(cur);
+        return out;
+      }
+
+      function weekMondayStr(dateStr) {
+        const parts = dateStr.split("-");
+        const d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
+        const wd = (d.getUTCDay() + 6) % 7; // Mon=0..Sun=6
+        d.setUTCDate(d.getUTCDate() - wd);
+        return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1) + "-" + pad2(d.getUTCDate());
+      }
+
+      function buildDailySeries(dailyRows, tf) {
+        if (tf === "D") {
+          return dailyRows.map((r) => ({
+            time: r[0], open: r[1], high: r[2], low: r[3], close: r[4], volume: r[5], contract: r[6]
+          }));
+        }
+        const out = [];
+        let curKey = null;
+        let cur = null;
+        for (let i = 0; i < dailyRows.length; i++) {
+          const r = dailyRows[i];
+          const key = tf === "W" ? weekMondayStr(r[0]) : r[0].slice(0, 7) + "-01";
+          if (key !== curKey) {
+            if (cur) out.push(cur);
+            curKey = key;
+            cur = { time: key, open: r[1], high: r[2], low: r[3], close: r[4], volume: r[5], contract: r[6] };
+          } else {
+            if (r[2] > cur.high) cur.high = r[2];
+            if (r[3] < cur.low) cur.low = r[3];
+            cur.close = r[4];
+            cur.volume += r[5];
+            cur.contract = r[6];
+          }
+        }
+        if (cur) out.push(cur);
+        return out;
+      }
+
+      function updateHud(bar, prevBar) {
+        const hud = document.getElementById("hud");
+        if (!bar) {
+          hud.innerHTML = "<span style='color:var(--muted)'>無資料</span>";
+          return;
+        }
+        const ref = prevBar ? prevBar.close : bar.open;
+        const chg = bar.close - ref;
+        const pct = ref ? (chg / ref) * 100 : 0;
+        const cls = chg >= 0 ? "hud-up" : "hud-down";
+        const sign = chg > 0 ? "+" : "";
+        const timeTxt = fmtTimeField(bar.time, currentTf);
+        const contractHtml = bar.contract ? `<div class="hud-item"><span class="k">契約</span><span>${bar.contract}</span></div>` : "";
+        hud.innerHTML =
+          `<div class="hud-item"><span class="k">${TF_CONFIG[currentTf].label}</span><strong>${timeTxt}</strong></div>` +
+          `<div class="hud-item"><span class="k">開</span><span class="${cls}">${fmtNum(bar.open)}</span></div>` +
+          `<div class="hud-item"><span class="k">高</span><span class="${cls}">${fmtNum(bar.high)}</span></div>` +
+          `<div class="hud-item"><span class="k">低</span><span class="${cls}">${fmtNum(bar.low)}</span></div>` +
+          `<div class="hud-item"><span class="k">收</span><span class="${cls}">${fmtNum(bar.close)}</span></div>` +
+          `<div class="hud-item"><span class="k">漲跌</span><span class="${cls}">${sign}${fmtNum(chg)} (${sign}${pct.toFixed(2)}%)</span></div>` +
+          `<div class="hud-item"><span class="k">量</span><span>${fmtNum(bar.volume)}</span></div>` +
+          contractHtml;
+      }
+
+      function initChart() {
+        const el = document.getElementById("chart");
+        chart = LightweightCharts.createChart(el, {
+          layout: {
+            background: { color: "#0f1419" },
+            textColor: "#b8c4d4",
+            fontFamily: "Microsoft JhengHei, PingFang TC, sans-serif",
+          },
+          grid: {
+            vertLines: { color: "#1a222d" },
+            horzLines: { color: "#1a222d" },
+          },
+          crosshair: {
+            mode: LightweightCharts.CrosshairMode.Normal,
+          },
+          rightPriceScale: {
+            borderColor: "#253040",
+          },
+          timeScale: {
+            borderColor: "#253040",
+            timeVisible: true,
+            secondsVisible: false,
+            tickMarkFormatter: (time) => {
+              if (typeof time === "number") {
+                const d = new Date((time + 8 * 3600) * 1000);
+                const hh = d.getUTCHours();
+                const mm = d.getUTCMinutes();
+                if (hh === 0 && mm === 0) {
+                  return pad2(d.getUTCMonth() + 1) + "/" + pad2(d.getUTCDate());
+                }
+                return pad2(d.getUTCMonth() + 1) + "/" + pad2(d.getUTCDate()) + " " + pad2(hh) + ":" + pad2(mm);
+              }
+              if (typeof time === "string") {
+                return currentTf === "M" ? time.slice(0, 7) : time;
+              }
+              if (time && typeof time === "object") {
+                return time.year + "-" + pad2(time.month) + "-" + pad2(time.day);
+              }
+              return "";
+            },
+          },
+          localization: {
+            timeFormatter: (time) => {
+              if (typeof time === "number") return fmtTaipei(time, true);
+              if (typeof time === "string") return currentTf === "M" ? time.slice(0, 7) : time;
+              if (time && typeof time === "object") {
+                const s = time.year + "-" + pad2(time.month) + "-" + pad2(time.day);
+                return currentTf === "M" ? s.slice(0, 7) : s;
+              }
+              return "";
+            },
+          },
+        });
+
+        candleSeries = chart.addCandlestickSeries({
+          upColor: UP_COLOR,
+          downColor: DOWN_COLOR,
+          borderUpColor: UP_COLOR,
+          borderDownColor: DOWN_COLOR,
+          wickUpColor: UP_COLOR,
+          wickDownColor: DOWN_COLOR,
+        });
+        candleSeries.priceScale().applyOptions({
+          scaleMargins: { top: 0.08, bottom: 0.24 },
+        });
+
+        volumeSeries = chart.addHistogramSeries({
+          priceFormat: { type: "volume" },
+          priceScaleId: "",
+          priceLineVisible: false,
+          lastValueVisible: false,
+        });
+        volumeSeries.priceScale().applyOptions({
+          scaleMargins: { top: 0.78, bottom: 0 },
+        });
+
+        chart.subscribeCrosshairMove((param) => {
+          if (!currentBars.length) return;
+          if (!param || !param.time) {
+            const n = currentBars.length;
+            updateHud(currentBars[n - 1], n > 1 ? currentBars[n - 2] : null);
+            return;
+          }
+          const tKey = typeof param.time === "object"
+            ? (param.time.year + "-" + pad2(param.time.month) + "-" + pad2(param.time.day))
+            : param.time;
+          const idx = currentBars.findIndex((b) => b.time === tKey);
+          if (idx >= 0) {
+            updateHud(currentBars[idx], idx > 0 ? currentBars[idx - 1] : null);
+          }
+        });
+
+        window.addEventListener("resize", () => {
+          const wrap = document.querySelector(".chart-wrap");
+          chart.applyOptions({ width: wrap.clientWidth, height: wrap.clientHeight });
+        });
+      }
+
+      async function renderTimeframe(tf) {
+        currentTf = tf;
+        const buttons = document.querySelectorAll(".tf-btn");
+        buttons.forEach((btn) => btn.classList.toggle("active", btn.dataset.tf === tf));
+
+        const cfg = TF_CONFIG[tf];
+        const emptyMsg = document.getElementById("empty-msg");
+        const exportBtn = document.getElementById("btn-export");
+        const badge = document.getElementById("badge-range");
+        const statusRight = document.getElementById("status-right");
+
+        if (cfg.intraday) {
+          badge.textContent = "載入分 K 資料中…";
+          const m1 = await loadAllM1();
+          currentBars = aggregateIntraday(m1, cfg.sec);
+          chart.applyOptions({
+            timeScale: { timeVisible: true, secondsVisible: false },
+          });
+        } else {
+          const daily = window.TX_DAILY || [];
+          currentBars = buildDailySeries(daily, tf);
+          chart.applyOptions({
+            timeScale: { timeVisible: false, secondsVisible: false },
+          });
+        }
+
+        if (!currentBars.length) {
+          candleSeries.setData([]);
+          volumeSeries.setData([]);
+          emptyMsg.style.display = "flex";
+          exportBtn.disabled = true;
+          updateHud(null, null);
+          badge.textContent = "尚無資料";
+          return;
+        }
+
+        emptyMsg.style.display = "none";
+        exportBtn.disabled = false;
+
+        const candles = currentBars.map((b) => ({
+          time: b.time, open: b.open, high: b.high, low: b.low, close: b.close,
+        }));
+        const vols = currentBars.map((b) => ({
+          time: b.time,
+          value: b.volume,
+          color: b.close >= b.open ? UP_VOL : DOWN_VOL,
+        }));
+
+        candleSeries.setData(candles);
+        volumeSeries.setData(vols);
+
+        // Show recent ~180 bars initially so candles are readable
+        const total = currentBars.length;
+        if (total > 180) {
+          chart.timeScale().setVisibleLogicalRange({ from: total - 180, to: total + 4 });
+        } else {
+          chart.timeScale().fitContent();
+        }
+
+        updateHud(currentBars[total - 1], total > 1 ? currentBars[total - 2] : null);
+
+        const firstTxt = fmtTimeField(currentBars[0].time, tf);
+        const lastTxt = fmtTimeField(currentBars[total - 1].time, tf);
+        badge.textContent = `${cfg.label}｜${firstTxt} ~ ${lastTxt}（${total.toLocaleString("zh-TW")} 根）`;
+
+        const dMeta = window.TX_DAILY_META || {};
+        const mMeta = window.TX_M1_MANIFEST || {};
+        statusRight.textContent = `日線最後更新：${dMeta.end || "-"}（${dMeta.count || 0} 日）｜分 K 累積：${mMeta.start_date || "-"} ~ ${mMeta.end_date || "-"}（${mMeta.trading_days || 0} 日）`;
+      }
+
+      function exportCsv() {
+        if (!currentBars.length) return;
+        const cfg = TF_CONFIG[currentTf];
+        const hasContract = currentTf === "D" || currentTf === "W" || currentTf === "M";
+        const header = hasContract ? "時間,開盤,最高,最低,收盤,成交量,近月契約" : "時間,開盤,最高,最低,收盤,成交量";
+        const lines = [header];
+        for (let i = 0; i < currentBars.length; i++) {
+          const b = currentBars[i];
+          const t = fmtTimeField(b.time, currentTf);
+          if (hasContract) {
+            lines.push(`${t},${b.open},${b.high},${b.low},${b.close},${b.volume},${b.contract || ""}`);
+          } else {
+            lines.push(`${t},${b.open},${b.high},${b.low},${b.close},${b.volume}`);
+          }
+        }
+        const csvContent = "\uFEFF" + lines.join("\r\n") + "\r\n";
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const firstTag = fmtTimeField(currentBars[0].time, currentTf).replace(/[-:\s]/g, "");
+        const lastTag = fmtTimeField(currentBars[currentBars.length - 1].time, currentTf).replace(/[-:\s]/g, "");
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `TX_full_${currentTf}_${firstTag}_${lastTag}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      document.getElementById("tf-group").addEventListener("click", (e) => {
+        const btn = e.target.closest(".tf-btn");
+        if (!btn) return;
+        renderTimeframe(btn.dataset.tf);
+      });
+      document.getElementById("btn-export").addEventListener("click", exportCsv);
+
+      initChart();
+      renderTimeframe("D");
+
+      // Expose test/debug hook on window for verification
+      window.__TX_APP__ = {
+        getCurrentTf: () => currentTf,
+        getBarCount: () => currentBars.length,
+        getBars: () => currentBars,
+        switchTf: (tf) => renderTimeframe(tf),
+      };
+    })();
+  </script>
+</body>
+</html>

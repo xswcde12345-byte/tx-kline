@@ -1,0 +1,40 @@
+name: Update TX Full-Session Data
+
+on:
+  schedule:
+    # Mon-Fri 17:23 and 20:43 Asia/Taipei (UTC 09:23 and 12:43), after TAIFEX ~16:45 tick release
+    - cron: "23 9 * * 1-5"
+    - cron: "43 12 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tx-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Fetch and append TX data
+        run: python3 scripts/update_tx.py
+
+      - name: Commit and push if changed
+        run: |
+          if [ -z "$(git status --porcelain data/)" ]; then
+            echo "No data changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git commit -m "chore: update TX data ($(TZ=Asia/Taipei date +%Y-%m-%d))"
+          git push
